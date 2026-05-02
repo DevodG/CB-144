@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GovChain API Test</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #0a0a0a;
+            color: #fff;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { margin-bottom: 10px; color: #3b8bd4; }
+        .subtitle { color: #888; margin-bottom: 30px; }
+        .test-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .test-card {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .test-card:hover { border-color: #3b8bd4; transform: translateY(-2px); }
+        .test-card h3 { margin-bottom: 8px; font-size: 16px; }
+        .test-card p { color: #888; font-size: 13px; margin-bottom: 12px; }
+        .test-card .status { font-size: 12px; padding: 4px 8px; border-radius: 4px; display: inline-block; }
+        .status.pending { background: #333; color: #888; }
+        .status.loading { background: #f59e0b; color: #000; }
+        .status.success { background: #10b981; color: #000; }
+        .status.error { background: #ef4444; color: #fff; }
+        .results {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        .result-item {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        .result-item h4 { margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+        .result-item pre {
+            background: #000;
+            padding: 12px;
+            border-radius: 4px;
+            overflow-x: auto;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #10b981;
+        }
+        .error-pre { color: #ef4444 !important; }
+        button {
+            background: #3b8bd4;
+            color: #fff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            margin-right: 10px;
+        }
+        button:hover { background: #2d6ba8; }
+        button.secondary { background: #333; }
+        button.secondary:hover { background: #444; }
+        .config {
+            background: #1a1a1a;
+            border: 1px solid #333;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 13px;
+        }
+        .config strong { color: #3b8bd4; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 GovChain API Diagnostic Tool</h1>
+        <p class="subtitle">Test API connectivity and CORS configuration</p>
+
+        <div class="config">
+            <strong>Backend API:</strong> <span id="apiUrl">http://localhost:3000/api</span><br>
+            <strong>Frontend:</strong> <span id="frontendUrl">http://localhost:5175</span><br>
+            <strong>Status:</strong> <span id="connectionStatus">Testing...</span>
+        </div>
+
+        <div style="margin-bottom: 20px;">
+            <button onclick="runAllTests()">🚀 Run All Tests</button>
+            <button class="secondary" onclick="clearResults()">🗑️ Clear Results</button>
+        </div>
+
+        <div class="test-grid">
+            <div class="test-card" onclick="testEndpoint('health', '/health', 'http://localhost:3000')">
+                <h3>Health Check</h3>
+                <p>Test backend server status</p>
+                <span class="status pending" id="status-health">Not tested</span>
+            </div>
+
+            <div class="test-card" onclick="testEndpoint('tenders', '/api/public/tenders/feed?limit=2')">
+                <h3>Tender Feed</h3>
+                <p>Public tender listings</p>
+                <span class="status pending" id="status-tenders">Not tested</span>
+            </div>
+
+            <div class="test-card" onclick="testEndpoint('contractors', '/api/public/contractors?page=1&limit=2')">
+                <h3>Contractors</h3>
+                <p>Contractor search</p>
+                <span class="status pending" id="status-contractors">Not tested</span>
+            </div>
+
+            <div class="test-card" onclick="testEndpoint('fundmap', '/api/public/funds/map')">
+                <h3>Fund Map</h3>
+                <p>State-wise allocation</p>
+                <span class="status pending" id="status-fundmap">Not tested</span>
+            </div>
+
+            <div class="test-card" onclick="testEndpoint('leaderboard', '/api/bounty/leaderboard?limit=3')">
+                <h3>Leaderboard</h3>
+                <p>Bounty hunter rankings</p>
+                <span class="status pending" id="status-leaderboard">Not tested</span>
+            </div>
+
+            <div class="test-card" onclick="testEndpoint('dashboard', '/api/public/funds/dashboard')">
+                <h3>Fund Dashboard</h3>
+                <p>Budget statistics</p>
+                <span class="status pending" id="status-dashboard">Not tested</span>
+            </div>
+        </div>
+
+        <div class="results" id="results" style="display: none;">
+            <h2 style="margin-bottom: 15px;">📊 Test Results</h2>
+            <div id="resultsList"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000';
+        const results = [];
+
+        async function testEndpoint(id, path, baseUrl = API_BASE) {
+            const url = baseUrl + path;
+            const statusEl = document.getElementById(`status-${id}`);
+            const resultsDiv = document.getElementById('results');
+            const resultsList = document.getElementById('resultsList');
+
+            statusEl.textContent = 'Testing...';
+            statusEl.className = 'status loading';
+
+            const startTime = performance.now();
+
+            try {
+                console.log(`Testing: ${url}`);
+                const response = await fetch(url);
+                const endTime = performance.now();
+                const duration = Math.round(endTime - startTime);
+
+                const data = await response.json();
+
+                statusEl.textContent = `✅ ${response.status} (${duration}ms)`;
+                statusEl.className = 'status success';
+
+                const resultHtml = `
+                    <div class="result-item">
+                        <h4>✅ ${id.toUpperCase()} - Success</h4>
+                        <p><strong>URL:</strong> ${url}</p>
+                        <p><strong>Status:</strong> ${response.status} ${response.statusText}</p>
+                        <p><strong>Time:</strong> ${duration}ms</p>
+                        <p><strong>Response:</strong></p>
+                        <pre>${JSON.stringify(data, null, 2).substring(0, 500)}${JSON.stringify(data).length > 500 ? '...' : ''}</pre>
+                    </div>
+                `;
+
+                resultsList.innerHTML = resultHtml + resultsList.innerHTML;
+                resultsDiv.style.display = 'block';
+
+            } catch (error) {
+                const endTime = performance.now();
+                const duration = Math.round(endTime - startTime);
+
+                statusEl.textContent = `❌ Failed`;
+                statusEl.className = 'status error';
+
+                const resultHtml = `
+                    <div class="result-item">
+                        <h4>❌ ${id.toUpperCase()} - Failed</h4>
+                        <p><strong>URL:</strong> ${url}</p>
+                        <p><strong>Error:</strong> ${error.message}</p>
+                        <p><strong>Time:</strong> ${duration}ms</p>
+                        <pre class="error-pre">${error.stack || error.toString()}</pre>
+                        <p style="margin-top: 10px; color: #f59e0b;">
+                            <strong>Possible causes:</strong><br>
+                            • Backend not running on port 3000<br>
+                            • CORS not configured for this origin<br>
+                            • Network/firewall blocking request
+                        </p>
+                    </div>
+                `;
+
+                resultsList.innerHTML = resultHtml + resultsList.innerHTML;
+                resultsDiv.style.display = 'block';
+
+                console.error(`Test failed for ${id}:`, error);
+            }
+        }
+
+        async function runAllTests() {
+            clearResults();
+            const tests = ['health', 'tenders', 'contractors', 'fundmap', 'leaderboard', 'dashboard'];
+            for (const test of tests) {
+                const card = document.querySelector(`[onclick*="${test}"]`);
+                if (card) card.click();
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+        }
+
+        function clearResults() {
+            document.getElementById('resultsList').innerHTML = '';
+            document.getElementById('results').style.display = 'none';
+            document.querySelectorAll('.status').forEach(el => {
+                el.textContent = 'Not tested';
+                el.className = 'status pending';
+            });
+        }
+
+        // Test connection on load
+        window.onload = async () => {
+            const statusEl = document.getElementById('connectionStatus');
+            try {
+                const response = await fetch(`${API_BASE}/health`);
+                if (response.ok) {
+                    statusEl.textContent = '✅ Connected';
+                    statusEl.style.color = '#10b981';
+                } else {
+                    statusEl.textContent = '⚠️ Backend responding but unhealthy';
+                    statusEl.style.color = '#f59e0b';
+                }
+            } catch (error) {
+                statusEl.textContent = '❌ Cannot connect to backend';
+                statusEl.style.color = '#ef4444';
+                console.error('Connection test failed:', error);
+            }
+        };
+    </script>
+</body>
+</html>
